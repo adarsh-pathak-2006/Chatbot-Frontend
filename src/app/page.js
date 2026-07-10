@@ -1,66 +1,46 @@
-import Image from "next/image";
-import styles from "./page.module.css";
+"use client";
+
+import Link from "next/link";
+import { useAuth } from "@/contexts/AuthContext";
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
 
 export default function Home() {
+  const { isAuthenticated, isLoading } = useAuth();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!isLoading && isAuthenticated) {
+      router.push("/chat");
+    }
+  }, [isAuthenticated, isLoading, router]);
+
+  if (isLoading) return null; // Or a sleek loader
+
   return (
-    <div className={styles.page}>
-      <main className={styles.main}>
-        <Image
-          className={styles.logo}
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className={styles.intro}>
-          <h1>To get started, edit the page.js file.</h1>
-          <p>
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <div className="container flex-center" style={{ minHeight: "100vh" }}>
+      <div className="glass-panel animate-fade-in" style={{ padding: "4rem", textAlign: "center", maxWidth: "800px" }}>
+        <h1 style={{ fontSize: "3.5rem", marginBottom: "1.5rem" }}>
+          Meet the <span className="text-gradient">About Me Chatbot</span>
+        </h1>
+        <p style={{ fontSize: "1.25rem", color: "var(--text-secondary)", marginBottom: "3rem", lineHeight: "1.8" }}>
+          An AI-powered assistant designed to answer your questions about Adarsh Pathak. 
+          Powered by Google Gemini and built with Next.js & Django.
+        </p>
+        
+        <div style={{ display: "flex", gap: "1rem", justifyContent: "center" }}>
+          <Link href="/login" className="btn-primary" style={{ minWidth: "160px" }}>
+            Sign In
+          </Link>
+          <Link href="/register" className="btn-primary" style={{ 
+            minWidth: "160px", 
+            background: "transparent", 
+            border: "1px solid var(--accent-primary)" 
+          }}>
+            Create Account
+          </Link>
         </div>
-        <div className={styles.ctas}>
-          <a
-            className={styles.primary}
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className={styles.logo}
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className={styles.secondary}
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+      </div>
     </div>
   );
 }
