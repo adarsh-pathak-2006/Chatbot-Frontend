@@ -97,13 +97,24 @@ export const api = {
       body: JSON.stringify(userData),
     }),
     
-  getChatHistory: () => 
+  getChats: () => 
     request('/api/chat/', {
       method: 'GET',
     }),
     
-  sendMessage: (message) => 
+  createChat: () => 
     request('/api/chat/', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }),
+    
+  getChatHistory: (chatId) => 
+    request(`/api/chat/${chatId}/`, {
+      method: 'GET',
+    }),
+    
+  sendMessage: (chatId, message) => 
+    request(`/api/chat/${chatId}/`, {
       method: 'POST',
       body: JSON.stringify({ chat_request: message }),
     }),

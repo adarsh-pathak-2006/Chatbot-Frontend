@@ -9,6 +9,9 @@ export default function Chat() {
   const { isAuthenticated, isLoading, logout } = useAuth();
   const router = useRouter();
   
+  const [chats, setChats] = useState([]);
+  const [activeChatId, setActiveChatId] = useState(null);
+  
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [isSending, setIsSending] = useState(false);
@@ -23,9 +26,17 @@ export default function Chat() {
 
   useEffect(() => {
     if (isAuthenticated) {
-      loadHistory();
+      loadChats();
     }
   }, [isAuthenticated]);
+
+  useEffect(() => {
+    if (activeChatId) {
+      loadChatHistory(activeChatId);
+    } else {
+      setMessages([]);
+    }
+  }, [activeChatId]);
 
   useEffect(() => {
     scrollToBottom();
@@ -35,11 +46,31 @@ export default function Chat() {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   };
 
-  const loadHistory = async () => {
+  const loadChats = async () => {
     try {
-      const history = await api.getChatHistory();
-      // Django backend returns array of Conversation objects
-      // Format: { id, chat_request, chat_response, time, chat: { user: { first_name... } } }
+      const chatList = await api.getChats();
+      setChats(chatList);
+      if (chatList.length > 0 && !activeChatId) {
+        setActiveChatId(chatList[0].id);
+      }
+    } catch (err) {
+      console.error("Failed to load chats:", err);
+    }
+  };
+
+  const handleNewChat = async () => {
+    try {
+      const newChat = await api.createChat();
+      setChats(prev => [newChat, ...prev]);
+      setActiveChatId(newChat.id);
+    } catch (err) {
+      console.error("Failed to create new chat:", err);
+    }
+  };
+
+  const loadChatHistory = async (chatId) => {
+    try {
+      const history = await api.getChatHistory(chatId);
       const formattedMessages = [];
       history.forEach(conv => {
         formattedMessages.push({ type: 'user', text: conv.chat_request });
@@ -53,7 +84,7 @@ export default function Chat() {
 
   const handleSend = async (e) => {
     e.preventDefault();
-    if (!input.trim()) return;
+    if (!input.trim() || !activeChatId) return;
 
     const userMessage = input.trim();
     setInput("");
@@ -62,11 +93,10 @@ export default function Chat() {
     setIsSending(true);
 
     try {
-      const responseText = await api.sendMessage(userMessage);
+      const responseText = await api.sendMessage(activeChatId, userMessage);
       setMessages(prev => [...prev, { type: 'bot', text: responseText }]);
     } catch (err) {
       setError("Failed to send message.");
-      // Pop the user message if it failed, or show error state
     } finally {
       setIsSending(false);
     }
@@ -83,13 +113,46 @@ export default function Chat() {
           <p style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>Ask anything about Adarsh</p>
         </div>
         
-        <div style={{ flex: 1 }}>
-          <div style={{ fontSize: "0.875rem", color: "var(--text-secondary)", marginBottom: "1rem", fontWeight: "500" }}>
-            Chat Session Active
+        <button 
+          onClick={handleNewChat} 
+          className="btn-primary" 
+          style={{ width: "100%", marginBottom: "1.5rem", padding: "0.75rem" }}
+        >
+          + New Chat
+        </button>
+
+        <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: "0.5rem", paddingRight: "0.5rem" }}>
+          <div style={{ fontSize: "0.875rem", color: "var(--text-secondary)", marginBottom: "0.5rem", fontWeight: "500" }}>
+            Recent Chats
           </div>
+          
+          {chats.length === 0 ? (
+            <div style={{ fontSize: "0.875rem", color: "var(--text-secondary)", fontStyle: "italic" }}>No chats yet</div>
+          ) : (
+            chats.map(chat => (
+              <div 
+                key={chat.id}
+                onClick={() => setActiveChatId(chat.id)}
+                style={{
+                  padding: "0.75rem 1rem",
+                  borderRadius: "var(--radius-sm)",
+                  cursor: "pointer",
+                  fontSize: "0.875rem",
+                  background: activeChatId === chat.id ? "rgba(255,255,255,0.1)" : "transparent",
+                  color: activeChatId === chat.id ? "var(--text-primary)" : "var(--text-secondary)",
+                  transition: "var(--transition-fast)",
+                  whiteSpace: "nowrap",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis"
+                }}
+              >
+                Chat Session #{chat.id}
+              </div>
+            ))
+          )}
         </div>
 
-        <button onClick={logout} className="btn-primary" style={{ background: "transparent", border: "1px solid rgba(255,255,255,0.1)", color: "var(--text-primary)" }}>
+        <button onClick={logout} className="btn-primary" style={{ background: "transparent", border: "1px solid rgba(255,255,255,0.1)", color: "var(--text-primary)", marginTop: "1rem" }}>
           Sign Out
         </button>
       </aside>
@@ -100,46 +163,52 @@ export default function Chat() {
         {/* Messages Container */}
         <div style={{ flex: 1, overflowY: "auto", padding: "2rem", display: "flex", flexDirection: "column", gap: "1.5rem" }}>
           
-          {messages.length === 0 && !isSending && (
+          {!activeChatId ? (
+             <div className="flex-center" style={{ flex: 1, flexDirection: "column", color: "var(--text-secondary)" }}>
+               <div style={{ fontSize: "3rem", marginBottom: "1rem" }}>💬</div>
+               <h3>Select a Chat</h3>
+               <p>Create a new chat or select an existing one to begin.</p>
+             </div>
+          ) : messages.length === 0 && !isSending ? (
             <div className="flex-center" style={{ flex: 1, flexDirection: "column", color: "var(--text-secondary)" }}>
               <div style={{ fontSize: "3rem", marginBottom: "1rem" }}>👋</div>
               <h3>Hello there!</h3>
               <p>Ask me anything about Adarsh Pathak.</p>
             </div>
+          ) : (
+            messages.map((msg, idx) => (
+              <div key={idx} className="animate-fade-in" style={{
+                alignSelf: msg.type === 'user' ? 'flex-end' : 'flex-start',
+                maxWidth: '80%',
+                display: 'flex',
+                flexDirection: 'column'
+              }}>
+                <div style={{
+                  fontSize: "0.75rem",
+                  color: "var(--text-secondary)",
+                  marginBottom: "0.25rem",
+                  textAlign: msg.type === 'user' ? 'right' : 'left',
+                  padding: "0 0.5rem"
+                }}>
+                  {msg.type === 'user' ? 'You' : 'AI Assistant'}
+                </div>
+                <div style={{
+                  background: msg.type === 'user' ? 'var(--accent-gradient)' : 'var(--bg-glass)',
+                  padding: "1rem 1.25rem",
+                  borderRadius: "var(--radius-lg)",
+                  borderBottomRightRadius: msg.type === 'user' ? '4px' : 'var(--radius-lg)',
+                  borderBottomLeftRadius: msg.type === 'bot' ? '4px' : 'var(--radius-lg)',
+                  border: msg.type === 'bot' ? '1px solid var(--border-glass)' : 'none',
+                  color: 'white',
+                  lineHeight: "1.6",
+                  boxShadow: msg.type === 'user' ? 'var(--shadow-glow)' : 'var(--shadow-glass)',
+                  whiteSpace: "pre-wrap"
+                }}>
+                  {msg.text}
+                </div>
+              </div>
+            ))
           )}
-
-          {messages.map((msg, idx) => (
-            <div key={idx} className="animate-fade-in" style={{
-              alignSelf: msg.type === 'user' ? 'flex-end' : 'flex-start',
-              maxWidth: '80%',
-              display: 'flex',
-              flexDirection: 'column'
-            }}>
-              <div style={{
-                fontSize: "0.75rem",
-                color: "var(--text-secondary)",
-                marginBottom: "0.25rem",
-                textAlign: msg.type === 'user' ? 'right' : 'left',
-                padding: "0 0.5rem"
-              }}>
-                {msg.type === 'user' ? 'You' : 'AI Assistant'}
-              </div>
-              <div style={{
-                background: msg.type === 'user' ? 'var(--accent-gradient)' : 'var(--bg-glass)',
-                padding: "1rem 1.25rem",
-                borderRadius: "var(--radius-lg)",
-                borderBottomRightRadius: msg.type === 'user' ? '4px' : 'var(--radius-lg)',
-                borderBottomLeftRadius: msg.type === 'bot' ? '4px' : 'var(--radius-lg)',
-                border: msg.type === 'bot' ? '1px solid var(--border-glass)' : 'none',
-                color: 'white',
-                lineHeight: "1.6",
-                boxShadow: msg.type === 'user' ? 'var(--shadow-glow)' : 'var(--shadow-glass)',
-                whiteSpace: "pre-wrap"
-              }}>
-                {msg.text}
-              </div>
-            </div>
-          ))}
 
           {isSending && (
             <div className="animate-fade-in" style={{ alignSelf: 'flex-start' }}>
@@ -166,13 +235,13 @@ export default function Chat() {
                 placeholder="Ask about Adarsh..."
                 value={input}
                 onChange={e => setInput(e.target.value)}
-                disabled={isSending}
+                disabled={isSending || !activeChatId}
                 style={{ borderRadius: "var(--radius-full)", padding: "1rem 1.5rem", background: "var(--bg-glass)" }}
               />
               <button 
                 type="submit" 
                 className="btn-primary" 
-                disabled={isSending || !input.trim()}
+                disabled={isSending || !input.trim() || !activeChatId}
                 style={{ width: "50px", height: "50px", padding: 0, flexShrink: 0 }}
               >
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
